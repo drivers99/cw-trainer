@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#14171c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CW Trainer">
+<title>CW Trainer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root {
+    --bg: #14171c; --panel: #1d2128; --line: #2c323c; --text: #e6e8eb; --dim: #8b929c;
+    --accent: #f2b33d; --good: #4cc38a; --bad: #ef5d5d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    padding: env(safe-area-inset-top) 12px env(safe-area-inset-bottom);
+    -webkit-tap-highlight-color: transparent;
+  }
+  main { width: 100%; max-width: 640px; display: flex; flex-direction: column; gap: 12px; padding: 12px 0 24px; }
+  header { display: flex; align-items: center; justify-content: space-between; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .5px; }
+  h1 span { color: var(--accent); }
+  button {
+    font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 14px; cursor: pointer; touch-action: manipulation;
+  }
+  button:active { transform: translateY(1px); }
+  button.primary { background: var(--accent); color: #1a1a1a; border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; }
+
+  /* Study set */
+  #levelLabel { font-variant-numeric: tabular-nums; color: var(--dim); }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  #setPreview { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  #setPreview span {
+    font: 600 14px ui-monospace, Menlo, Consolas, monospace; padding: 2px 6px; border-radius: 6px;
+    background: #262b33; color: var(--dim);
+  }
+  #setPreview span.on { background: #3a3220; color: var(--accent); }
+
+  /* Trainer display */
+  #stage { text-align: center; padding: 22px 14px; position: relative; }
+  #status { color: var(--dim); min-height: 1.4em; }
+  #big {
+    font: 700 96px/1.1 ui-monospace, Menlo, Consolas, monospace; min-height: 1.15em; margin: 6px 0;
+    transition: color .15s;
+  }
+  #big.good { color: var(--good); }
+  #big.bad { color: var(--bad); }
+  #pattern { font: 600 28px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 6px; color: var(--accent); min-height: 1.3em; }
+  #stats { display: flex; justify-content: center; gap: 18px; color: var(--dim); font-variant-numeric: tabular-nums; margin-top: 10px; font-size: 14px; }
+  #stats b { color: var(--text); }
+  #controls { justify-content: center; margin-top: 14px; }
+
+  /* On-screen keys */
+  #keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; }
+  #keys button { font: 700 22px ui-monospace, Menlo, Consolas, monospace; padding: 12px 0; }
+  #keys button.flash-good { background: var(--good); color: #111; }
+  #keys button.flash-bad { background: var(--bad); color: #111; }
+  #keys button.hint { outline: 2px solid var(--accent); }
+
+  /* Mobile keyboard capture field */
+  #typeBox {
+    width: 100%; font: 600 20px ui-monospace, Menlo, Consolas, monospace; text-align: center;
+    background: #11141a; color: var(--text); border: 1px dashed var(--line); border-radius: 10px; padding: 10px;
+  }
+  #typeBox:focus { outline: none; border-color: var(--accent); }
+
+  /* Settings */
+  details summary { cursor: pointer; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: 1fr auto; gap: 10px 12px; align-items: center; margin-top: 12px; }
+  .grid label { color: var(--dim); }
+  .grid input[type=number], .grid select {
+    width: 110px; font: inherit; background: #11141a; color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 6px 8px;
+  }
+  .grid input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); justify-self: end; }
+  .hint-text { color: var(--dim); font-size: 13px; margin-top: 10px; }
+  #missList { font: 14px ui-monospace, Menlo, Consolas, monospace; color: var(--dim); margin-top: 8px; }
+  kbd { background: #262b33; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1><span>CW</span> Trainer</h1>
+    <button id="testTone" title="Play a test tone">Test tone</button>
+  </header>
+
+  <section class="panel">
+    <div class="row">
+      <strong class="grow">Study set</strong>
+      <span id="levelLabel"></span>
+    </div>
+    <input id="level" type="range" min="2" max="26" step="1" value="4" aria-label="How many characters to study">
+    <div id="setPreview"></div>
+  </section>
+
+  <section class="panel" id="stage">
+    <div id="status">Press Start, then type the character you hear.</div>
+    <div id="big">&nbsp;</div>
+    <div id="pattern">&nbsp;</div>
+    <div id="stats">
+      <span>Score <b id="sScore">0/0</b></span>
+      <span>Streak <b id="sStreak">0</b></span>
+      <span>Left in round <b id="sLeft">0</b></span>
+    </div>
+    <div class="row" id="controls">
+      <button id="startBtn" class="primary">Start</button>
+      <button id="replayBtn" disabled title="Replay (Space)">Replay</button>
+      <button id="stopBtn" disabled>Stop</button>
+    </div>
+    <div id="missList"></div>
+  </section>
+
+  <section class="panel" id="inputPanel">
+    <div id="keys"></div>
+    <div id="typeWrap" style="margin-top:10px">
+      <input id="typeBox" type="text" inputmode="text" autocomplete="off" autocorrect="off"
+             autocapitalize="characters" spellcheck="false" enterkeyhint="next"
+             placeholder="Tap here to use your phone keyboard" aria-label="Type answer">
+    </div>
+  </section>
+
+  <section class="panel">
+    <details>
+      <summary>Settings</summary>
+      <div class="grid">
+        <label for="wpm">Speed (WPM)</label>
+        <input id="wpm" type="number" min="5" max="60" step="1">
+        <label for="dotMs">Dot length (ms)</label>
+        <input id="dotMs" type="number" min="20" max="240" step="1">
+        <label for="freq">Tone frequency (Hz)</label>
+        <input id="freq" type="number" min="300" max="1200" step="10">
+        <label for="vol">Volume (%)</label>
+        <input id="vol" type="number" min="1" max="100" step="1">
+        <label for="dashRatio">Dash length (dots)</label>
+        <input id="dashRatio" type="number" min="2" max="5" step="0.1">
+        <label for="nextDelay">Pause before next (ms)</label>
+        <input id="nextDelay" type="number" min="0" max="5000" step="50">
+        <label for="showPattern">Show dots/dashes after answering</label>
+        <input id="showPattern" type="checkbox">
+        <label for="includeNumbers">Include numbers 0–9</label>
+        <input id="includeNumbers" type="checkbox">
+        <label for="showKeys">Show on-screen keys</label>
+        <input id="showKeys" type="checkbox">
+      </div>
+      <p class="hint-text">
+        Standard timing: dot = 1 unit, dash = 3 units, gap inside a character = 1 unit.
+        WPM uses the PARIS standard (dot ms = 1200 ÷ WPM).
+        Keyboard: type letters to answer, <kbd>Space</kbd> replays, <kbd>Enter</kbd> starts or stops.
+      </p>
+    </details>
+  </section>
+</main>
+
+<script>
+(() => {
+  "use strict";
+
+  // Ordered by number of elements (shortest first), then roughly by how often they appear in English.
+  const MORSE = [
+    ["E", "."], ["T", "-"],
+    ["I", ".."], ["A", ".-"], ["N", "-."], ["M", "--"],
+    ["S", "..."], ["U", "..-"], ["R", ".-."], ["W", ".--"], ["D", "-.."], ["K", "-.-"], ["G", "--."], ["O", "---"],
+    ["H", "...."], ["V", "...-"], ["F", "..-."], ["L", ".-.."], ["P", ".--."], ["J", ".---"],
+    ["B", "-..."], ["X", "-..-"], ["C", "-.-."], ["Y", "-.--"], ["Z", "--.."], ["Q", "--.-"],
+    ["5", "....."], ["4", "....-"], ["3", "...--"], ["2", "..---"], ["1", ".----"],
+    ["6", "-...."], ["7", "--..."], ["8", "---.."], ["9", "----."], ["0", "-----"],
+  ];
+  const CODE = Object.fromEntries(MORSE);
+  const pretty = p => p.replace(/\./g, "·").replace(/-/g, "–");
+
+  const $ = id => document.getElementById(id);
+  const el = {
+    level: $("level"), levelLabel: $("levelLabel"), setPreview: $("setPreview"),
+    status: $("status"), big: $("big"), pattern: $("pattern"),
+    sScore: $("sScore"), sStreak: $("sStreak"), sLeft: $("sLeft"), missList: $("missList"),
+    start: $("startBtn"), replay: $("replayBtn"), stop: $("stopBtn"), testTone: $("testTone"),
+    keys: $("keys"), typeBox: $("typeBox"),
+    wpm: $("wpm"), dotMs: $("dotMs"), freq: $("freq"), vol: $("vol"), dashRatio: $("dashRatio"),
+    nextDelay: $("nextDelay"), showPattern: $("showPattern"), includeNumbers: $("includeNumbers"), showKeys: $("showKeys"),
+  };
+
+  // ---------- Settings ----------
+  const isTouch = matchMedia("(pointer: coarse)").matches;
+  const DEFAULTS = {
+    level: 4, dotMs: 60, freq: 600, vol: 50, dashRatio: 3, nextDelay: 600,
+    showPattern: true, includeNumbers: false, showKeys: isTouch,
+  };
+  const STORE_KEY = "cwTrainer.settings.v1";
+  let S = { ...DEFAULTS };
+  try { Object.assign(S, JSON.parse(localStorage.getItem(STORE_KEY) || "{}")); } catch {}
+  const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch {} };
+
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const pool = () => S.includeNumbers ? MORSE : MORSE.slice(0, 26);
+
+  function renderSettings() {
+    el.level.max = pool().length;
+    S.level = clamp(S.level, 2, pool().length);
+    el.level.value = S.level;
+    el.dotMs.value = S.dotMs;
+    el.wpm.value = Math.round(1200 / S.dotMs);
+    el.freq.value = S.freq;
+    el.vol.value = S.vol;
+    el.dashRatio.value = S.dashRatio;
+    el.nextDelay.value = S.nextDelay;
+    el.showPattern.checked = S.showPattern;
+    el.includeNumbers.checked = S.includeNumbers;
+    el.showKeys.checked = S.showKeys;
+    renderSet();
+  }
+
+  function renderSet() {
+    const p = pool();
+    el.levelLabel.textContent = `${S.level} of ${p.length}`;
+    el.setPreview.innerHTML = "";
+    p.forEach(([ch, code], i) => {
+      const s = document.createElement("span");
+      s.textContent = ch;
+      s.title = pretty(code);
+      if (i < S.level) s.className = "on";
+      el.setPreview.appendChild(s);
+    });
+    renderKeys();
+  }
+
+  function renderKeys() {
+    el.keys.innerHTML = "";
+    el.keys.style.display = S.showKeys ? "" : "none";
+    activeSet().forEach(ch => {
+      const b = document.createElement("button");
+      b.textContent = ch;
+      b.dataset.ch = ch;
+      // pointerdown feels instant on touch screens; avoid also firing on click.
+      b.addEventListener("pointerdown", e => { e.preventDefault(); answer(ch); });
+      el.keys.appendChild(b);
+    });
+  }
+
+  const activeSet = () => pool().slice(0, S.level).map(([c]) => c);
+
+  el.level.addEventListener("input", () => {
+    S.level = +el.level.value; save(); renderSet();
+    if (running) newRound();
+  });
+  el.wpm.addEventListener("change", () => {
+    const w = clamp(+el.wpm.value || 20, 5, 60);
+    S.dotMs = Math.round(1200 / w); save(); renderSettings();
+  });
+  el.dotMs.addEventListener("change", () => {
+    S.dotMs = clamp(Math.round(+el.dotMs.value || 60), 20, 240); save(); renderSettings();
+  });
+  el.freq.addEventListener("change", () => { S.freq = clamp(+el.freq.value || 600, 300, 1200); save(); renderSettings(); });
+  el.vol.addEventListener("change", () => { S.vol = clamp(+el.vol.value || 50, 1, 100); save(); renderSettings(); });
+  el.dashRatio.addEventListener("change", () => { S.dashRatio = clamp(+el.dashRatio.value || 3, 2, 5); save(); renderSettings(); });
+  el.nextDelay.addEventListener("change", () => { S.nextDelay = clamp(+el.nextDelay.value || 0, 0, 5000); save(); renderSettings(); });
+  el.showPattern.addEventListener("change", () => { S.showPattern = el.showPattern.checked; save(); });
+  el.includeNumbers.addEventListener("change", () => {
+    S.includeNumbers = el.includeNumbers.checked; save(); renderSettings();
+    if (running) newRound();
+  });
+  el.showKeys.addEventListener("change", () => { S.showKeys = el.showKeys.checked; save(); renderKeys(); });
+
+  // ---------- Audio ----------
+  let ctx = null, osc = null, gain = null;
+  const RAMP = 0.005; // 5 ms rise/fall to avoid key clicks
+
+  function ensureAudio() {
+    if (!ctx) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      osc = ctx.createOscillator();
+      gain = ctx.createGain();
+      gain.gain.value = 0;
+      osc.type = "sine";
+      osc.connect(gain).connect(ctx.destination);
+      osc.start();
+    }
+    if (ctx.state === "suspended") ctx.resume();
+  }
+
+  function silence() {
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setValueAtTime(0, now);
+  }
+
+  let playToken = 0;
+  // Plays a pattern like ".-" and resolves when finished (or when interrupted).
+  function playPattern(pattern) {
+    ensureAudio();
+    silence();
+    const token = ++playToken;
+    const unit = S.dotMs / 1000;
+    const peak = (S.vol / 100) ** 2 * 0.8;
+    osc.frequency.setValueAtTime(S.freq, ctx.currentTime);
+    let t = ctx.currentTime + 0.05;
+    const g = gain.gain;
+    [...pattern].forEach((sym, i) => {
+      if (i > 0) t += unit; // intra-character gap: 1 unit
+      const len = (sym === "." ? 1 : S.dashRatio) * unit;
+      g.setValueAtTime(0, t);
+      g.linearRampToValueAtTime(peak, t + RAMP);
+      g.setValueAtTime(peak, t + len - RAMP);
+      g.linearRampToValueAtTime(0, t + len);
+      t += len;
+    });
+    const ms = (t - ctx.currentTime) * 1000;
+    return new Promise(res => setTimeout(() => res(token === playToken), ms));
+  }
+
+  el.testTone.addEventListener("click", () => playPattern("-"));
+
+  // ---------- Trainer ----------
+  let running = false;
+  let deck = [];
+  let current = null;
+  let mode = "idle"; // "listen" (waiting for guess) | "correct" (waiting for the right key after a miss) | "advancing"
+  let missedThis = false;
+  let stats = { right: 0, total: 0, streak: 0, misses: {} };
+  let advanceTimer = null;
+
+  function shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function newRound() {
+    deck = shuffle(activeSet());
+    // Avoid repeating the last character at the start of a new round.
+    if (current && deck.length > 1 && deck[deck.length - 1] === current) deck.unshift(deck.pop());
+    renderStats();
+  }
+
+  function renderStats() {
+    el.sScore.textContent = `${stats.right}/${stats.total}`;
+    el.sStreak.textContent = stats.streak;
+    el.sLeft.textContent = deck.length;
+    const m = Object.entries(stats.misses).sort((a, b) => b[1] - a[1]);
+    el.missList.textContent = m.length ? "Missed: " + m.map(([c, n]) => `${c}×${n}`).join("  ") : "";
+  }
+
+  function setBig(text, cls = "") {
+    el.big.textContent = text || "\u00a0";
+    el.big.className = cls;
+  }
+
+  function next() {
+    clearTimeout(advanceTimer);
+    if (!running) return;
+    if (!deck.length) {
+      newRound();
+      el.status.textContent = "New round — reshuffled.";
+    } else {
+      el.status.textContent = "Listen…";
+    }
+    current = deck.pop();
+    missedThis = false;
+    mode = "listen";
+    setBig("?");
+    el.pattern.innerHTML = "&nbsp;";
+    clearKeyHighlights();
+    renderStats();
+    playPattern(CODE[current]).then(done => {
+      if (done && mode === "listen") el.status.textContent = "What was it?";
+    });
+  }
+
+  function clearKeyHighlights() {
+    el.keys.querySelectorAll("button").forEach(b => b.classList.remove("hint", "flash-good", "flash-bad"));
+  }
+  function flashKey(ch, cls) {
+    const b = el.keys.querySelector(`button[data-ch="${CSS.escape(ch)}"]`);
+    if (!b) return;
+    b.classList.add(cls);
+    setTimeout(() => b.classList.remove(cls), 350);
+  }
+
+  function answer(raw) {
+    const ch = String(raw).toUpperCase();
+    if (!CODE[ch]) return;
+    if (!running) return;
+
+    if (mode === "listen") {
+      stats.total++;
+      if (ch === current) {
+        stats.right++; stats.streak++;
+        setBig(current, "good");
+        if (S.showPattern) el.pattern.textContent = pretty(CODE[current]);
+        el.status.textContent = "Correct";
+        flashKey(ch, "flash-good");
+        advance();
+      } else {
+        stats.streak = 0;
+        stats.misses[current] = (stats.misses[current] || 0) + 1;
+        missedThis = true;
+        mode = "correct";
+        setBig(current, "bad");
+        el.pattern.textContent = pretty(CODE[current]);
+        el.status.textContent = `You typed ${ch}. It was ${current} — press ${current} to continue.`;
+        flashKey(ch, "flash-bad");
+        const b = el.keys.querySelector(`button[data-ch="${CSS.escape(current)}"]`);
+        if (b) b.classList.add("hint");
+        playPattern(CODE[current]);
+      }
+      renderStats();
+    } else if (mode === "correct") {
+      if (ch === current) {
+        setBig(current, "good");
+        el.status.textContent = "Got it";
+        flashKey(ch, "flash-good");
+        advance();
+      } else {
+        flashKey(ch, "flash-bad");
+        playPattern(CODE[current]);
+      }
+    }
+  }
+
+  function advance() {
+    mode = "advancing";
+    clearKeyHighlights();
+    advanceTimer = setTimeout(next, S.nextDelay);
+  }
+
+  function start() {
+    ensureAudio();
+    running = true;
+    stats = { right: 0, total: 0, streak: 0, misses: {} };
+    current = null;
+    newRound();
+    el.start.disabled = true;
+    el.replay.disabled = false;
+    el.stop.disabled = false;
+    next();
+  }
+
+  function stop() {
+    running = false;
+    mode = "idle";
+    clearTimeout(advanceTimer);
+    silence();
+    playToken++;
+    el.start.disabled = false;
+    el.replay.disabled = true;
+    el.stop.disabled = true;
+    el.start.textContent = "Start";
+    setBig("");
+    el.pattern.innerHTML = "&nbsp;";
+    clearKeyHighlights();
+    el.status.textContent = stats.total
+      ? `Stopped. ${stats.right}/${stats.total} correct on first try (${Math.round(100 * stats.right / stats.total)}%).`
+      : "Press Start, then type the character you hear.";
+  }
+
+  function replay() {
+    if (running && current && mode !== "advancing") playPattern(CODE[current]);
+  }
+
+  el.start.addEventListener("click", start);
+  el.stop.addEventListener("click", stop);
+  el.replay.addEventListener("click", replay);
+
+  // ---------- Keyboard input ----------
+  // Physical keyboards (and iOS soft keyboards) report e.key on keydown.
+  document.addEventListener("keydown", e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target;
+    const inSettings = t && t.closest && t.closest("details") && (t.tagName === "INPUT" || t.tagName === "SELECT");
+    if (inSettings) return;
+    if (e.key === " " || e.key === "Spacebar") { e.preventDefault(); replay(); return; }
+    if (e.key === "Enter") { e.preventDefault(); running ? stop() : start(); return; }
+    if (e.key && e.key.length === 1 && CODE[e.key.toUpperCase()]) {
+      e.preventDefault(); // stops the char reaching the text box, so the input handler won't double-count it
+      if (t === el.level) t.blur();
+      answer(e.key);
+    }
+  });
+
+  // Many Android soft keyboards send keydown with key "Unidentified"; read the text that arrives instead.
+  el.typeBox.addEventListener("input", () => {
+    const v = el.typeBox.value;
+    el.typeBox.value = "";
+    if (!v) return;
+    const ch = v.slice(-1);
+    if (ch === " ") { replay(); return; }
+    answer(ch);
+  });
+  // Keep the soft keyboard open: focusing the box after Start on touch devices.
+  el.start.addEventListener("click", () => {
+    if (document.activeElement !== el.typeBox && !S.showKeys) el.typeBox.focus();
+  });
+
+  renderSettings();
+
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
